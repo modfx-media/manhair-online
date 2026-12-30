@@ -9,7 +9,7 @@ import { queryCMSSitemapEntries } from "@/lib/cms/queries";
 import { normalizeCmsPath } from "@/lib/cms/path";
 
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 /** Must match the Disallow list in app/robots.ts. These stay out of the sitemap. */
 const ROBOTS_DISALLOW = [

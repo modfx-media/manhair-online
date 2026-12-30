@@ -9,6 +9,8 @@ import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { HOME_TRANSFORMATIONS } from "@/lib/before-after";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 const PAGE = getPageMeta("/results/")!;
 export async function generateMetadata(): Promise<Metadata> {
   return cmsGenerateMetadata(PAGE.path, toMetadata(PAGE));

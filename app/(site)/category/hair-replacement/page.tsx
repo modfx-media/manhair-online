@@ -12,6 +12,8 @@ import { getCoverMap } from "@/lib/cms/blog-posts";
 import { postCoverAlt, postCoverSrc } from "@/lib/post-cover";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 const PAGE = getPageMeta("/category/hair-replacement/")!;
 export async function generateMetadata(): Promise<Metadata> {
   return cmsGenerateMetadata(PAGE.path, toMetadata(PAGE));

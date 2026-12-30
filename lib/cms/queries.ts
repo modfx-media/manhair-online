@@ -1,5 +1,6 @@
 import { cache } from "react";
-import { getPayload } from "payload";
+import { unstable_cache } from "next/cache";
+import { getPayload, type Where } from "payload";
 import config from "@payload-config";
 import { normalizeCmsPath, publicPathFromCms } from "./path";
 import { isPublishedAtPublic } from "./publish-date";
@@ -23,42 +24,6 @@ export type CMSPostSummary = {
   publishedAt: string | null;
 };
 
-export async function queryRoutedContentByPath(
-  rawPath: string,
-  options: { draft?: boolean } = {},
-): Promise<RoutedDoc | null> {
-  const path = normalizeCmsPath(rawPath);
-  if (!path) return null;
-  if (!process.env.DATABASE_URL || !process.env.PAYLOAD_SECRET) return null;
-
-  return withCMS(async () => {
-    const payload = await getPayload({ config });
-    const isDraft = options.draft ?? false;
-    const findOpts = {
-      draft: isDraft,
-      overrideAccess: isDraft,
-      pagination: false as const,
-      limit: 1,
-      depth: 1,
-      where: { path: { equals: path } },
-    };
-
-    const pages = await payload.find({ collection: "pages", ...findOpts });
-    const page = pages.docs[0];
-    if (page) {
-      return { collection: "pages" as const, doc: page as unknown as Record<string, unknown> };
-    }
-
-    const posts = await payload.find({ collection: "posts", ...findOpts });
-    const post = posts.docs[0];
-    if (post) {
-      return { collection: "posts" as const, doc: post as unknown as Record<string, unknown> };
-    }
-
-    return null;
-  }, null);
-}
-
 export type CMSSitemapEntry = {
   path: string;
   lastModified?: string;
@@ -66,44 +31,126 @@ export type CMSSitemapEntry = {
   excludeFromSitemap?: boolean;
 };
 
-export async function queryCMSSitemapEntries(): Promise<CMSSitemapEntry[]> {
-  if (!process.env.DATABASE_URL || !process.env.PAYLOAD_SECRET) return [];
-  return withCMS(async () => {
-    const payload = await getPayload({ config });
-    const entries: CMSSitemapEntry[] = [];
+/**
+ * Public CMS reads are cached in the Next data cache. Hooks in `collections/`
+ * purge the `cms` tag on every save, delete, and global change, so the hour is
+ * only a backstop. Inner loaders throw on failure: an error is never cached,
+ * and `withCMS` turns it into the designed fallback for that request.
+ */
+const CMS_REVALIDATE_SECONDS = 3600;
+const CMS_TAG = "cms";
+const CMS_PAGE_TAGS = [CMS_TAG, "cms-pages", "cms-posts"];
+const CMS_POST_TAGS = [CMS_TAG, "cms-posts"];
 
-    for (const collection of ["pages", "posts"] as const) {
-      const result = await payload.find({
-        collection,
-        draft: false,
-        overrideAccess: false,
-        pagination: false,
-        limit: 5000,
-        depth: 0,
-        select: {
-          path: true,
-          updatedAt: true,
-          sourceUpdatedAt: true,
-          meta: true,
-        },
+function cmsConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL && process.env.PAYLOAD_SECRET);
+}
+
+async function findRoutedDoc(path: string, draft: boolean): Promise<RoutedDoc | null> {
+  const payload = await getPayload({ config });
+  const where: Where = draft
+    ? { path: { equals: path } }
+    : { and: [{ path: { equals: path } }, { _status: { equals: "published" } }] };
+  const readOptions = draft
+    ? { draft: true, overrideAccess: true }
+    : { draft: false, overrideAccess: false };
+
+  const pages = await payload.find({
+    collection: "pages",
+    ...readOptions,
+    pagination: false,
+    limit: 1,
+    depth: 1,
+    where,
+  });
+  const page = pages.docs[0];
+  if (page) {
+    return { collection: "pages" as const, doc: page as unknown as Record<string, unknown> };
+  }
+
+  const posts = await payload.find({
+    collection: "posts",
+    ...readOptions,
+    pagination: false,
+    limit: 1,
+    depth: 1,
+    where,
+  });
+  const post = posts.docs[0];
+  if (post) {
+    return { collection: "posts" as const, doc: post as unknown as Record<string, unknown> };
+  }
+
+  return null;
+}
+
+const cachedRoutedDoc = unstable_cache(
+  (path: string) => findRoutedDoc(path, false),
+  ["cms:routed-doc"],
+  { tags: CMS_PAGE_TAGS, revalidate: CMS_REVALIDATE_SECONDS },
+);
+
+export async function queryRoutedContentByPath(
+  rawPath: string,
+  options: { draft?: boolean } = {},
+): Promise<RoutedDoc | null> {
+  const path = normalizeCmsPath(rawPath);
+  if (!path) return null;
+  if (!cmsConfigured()) return null;
+
+  if (options.draft) {
+    return withCMS(() => findRoutedDoc(path, true), null);
+  }
+  return withCMS(() => cachedRoutedDoc(path), null);
+}
+
+async function findCMSSitemapEntries(): Promise<CMSSitemapEntry[]> {
+  const payload = await getPayload({ config });
+  const entries: CMSSitemapEntry[] = [];
+
+  for (const collection of ["pages", "posts"] as const) {
+    const result = await payload.find({
+      collection,
+      draft: false,
+      overrideAccess: false,
+      pagination: false,
+      limit: 5000,
+      depth: 0,
+      select: {
+        path: true,
+        updatedAt: true,
+        sourceUpdatedAt: true,
+        meta: true,
+      },
+      where: { _status: { equals: "published" } },
+    });
+    for (const doc of result.docs) {
+      const record = doc as Record<string, unknown>;
+      const path = normalizeCmsPath(record.path);
+      if (!path) continue;
+      const meta = (record.meta ?? {}) as Record<string, unknown>;
+      entries.push({
+        path,
+        lastModified:
+          (typeof record.sourceUpdatedAt === "string" && record.sourceUpdatedAt) ||
+          (typeof record.updatedAt === "string" ? record.updatedAt : undefined),
+        noIndex: Boolean(meta.noIndex),
+        excludeFromSitemap: Boolean(meta.excludeFromSitemap),
       });
-      for (const doc of result.docs) {
-        const record = doc as Record<string, unknown>;
-        const path = normalizeCmsPath(record.path);
-        if (!path) continue;
-        const meta = (record.meta ?? {}) as Record<string, unknown>;
-        entries.push({
-          path,
-          lastModified:
-            (typeof record.sourceUpdatedAt === "string" && record.sourceUpdatedAt) ||
-            (typeof record.updatedAt === "string" ? record.updatedAt : undefined),
-          noIndex: Boolean(meta.noIndex),
-          excludeFromSitemap: Boolean(meta.excludeFromSitemap),
-        });
-      }
     }
-    return entries;
-  }, []);
+  }
+  return entries;
+}
+
+const cachedCMSSitemapEntries = unstable_cache(
+  findCMSSitemapEntries,
+  ["cms:sitemap-entries"],
+  { tags: CMS_PAGE_TAGS, revalidate: CMS_REVALIDATE_SECONDS },
+);
+
+export async function queryCMSSitemapEntries(): Promise<CMSSitemapEntry[]> {
+  if (!cmsConfigured()) return [];
+  return withCMS(() => cachedCMSSitemapEntries(), []);
 }
 
 function toPostSummary(doc: Record<string, unknown>): CMSPostSummary | null {
@@ -129,29 +176,37 @@ function toPostSummary(doc: Record<string, unknown>): CMSPostSummary | null {
   };
 }
 
+async function findPublishedPosts(limit: number): Promise<CMSPostSummary[]> {
+  const payload = await getPayload({ config });
+  const result = await payload.find({
+    collection: "posts",
+    draft: false,
+    overrideAccess: false,
+    pagination: false,
+    limit,
+    depth: 0,
+    sort: "-publishedAt",
+    where: {
+      _status: { equals: "published" },
+    },
+  });
+  return result.docs
+    .map((doc) => toPostSummary(doc as unknown as Record<string, unknown>))
+    .filter((doc): doc is CMSPostSummary => Boolean(doc));
+}
+
+const cachedPublishedPosts = unstable_cache(
+  findPublishedPosts,
+  ["cms:published-posts"],
+  { tags: CMS_POST_TAGS, revalidate: CMS_REVALIDATE_SECONDS },
+);
+
 /** Public, non-future posts for blog index / generateStaticParams. */
 export const queryPublishedPosts = cache(async (
   limit = 100,
 ): Promise<CMSPostSummary[]> => {
-  if (!process.env.DATABASE_URL || !process.env.PAYLOAD_SECRET) return [];
-  return withCMS(async () => {
-    const payload = await getPayload({ config });
-    const result = await payload.find({
-      collection: "posts",
-      draft: false,
-      overrideAccess: false,
-      pagination: false,
-      limit,
-      depth: 0,
-      sort: "-publishedAt",
-      where: {
-        _status: { equals: "published" },
-      },
-    });
-    return result.docs
-      .map((doc) => toPostSummary(doc as unknown as Record<string, unknown>))
-      .filter((doc): doc is CMSPostSummary => Boolean(doc));
-  }, []);
+  if (!cmsConfigured()) return [];
+  return withCMS(() => cachedPublishedPosts(limit), []);
 });
 
 export async function queryPublishedPostSlugs(): Promise<string[]> {
@@ -159,36 +214,44 @@ export async function queryPublishedPostSlugs(): Promise<string[]> {
   return posts.map((post) => post.slug);
 }
 
+async function findPublishedPostBySlug(normalized: string): Promise<CMSPostSummary | null> {
+  const payload = await getPayload({ config });
+  const path = normalizeCmsPath(`/${normalized}`);
+  const result = await payload.find({
+    collection: "posts",
+    draft: false,
+    overrideAccess: false,
+    pagination: false,
+    limit: 1,
+    depth: 0,
+    where: {
+      and: [
+        { _status: { equals: "published" } },
+        {
+          or: [
+            { slug: { equals: normalized } },
+            ...(path ? [{ path: { equals: path } }] : []),
+          ],
+        },
+      ],
+    },
+  });
+  const doc = result.docs[0] as unknown as Record<string, unknown> | undefined;
+  return doc ? toPostSummary(doc) : null;
+}
+
+const cachedPublishedPostBySlug = unstable_cache(
+  findPublishedPostBySlug,
+  ["cms:published-post-by-slug"],
+  { tags: CMS_POST_TAGS, revalidate: CMS_REVALIDATE_SECONDS },
+);
+
 export async function queryPublishedPostBySlug(
   slug: string,
 ): Promise<CMSPostSummary | null> {
   const normalized = slug.trim().replace(/^\/+|\/+$/g, "");
   if (!normalized) return null;
-  if (!process.env.DATABASE_URL || !process.env.PAYLOAD_SECRET) return null;
+  if (!cmsConfigured()) return null;
 
-  return withCMS(async () => {
-    const payload = await getPayload({ config });
-    const path = normalizeCmsPath(`/${normalized}`);
-    const result = await payload.find({
-      collection: "posts",
-      draft: false,
-      overrideAccess: false,
-      pagination: false,
-      limit: 1,
-      depth: 0,
-      where: {
-        and: [
-          { _status: { equals: "published" } },
-          {
-            or: [
-              { slug: { equals: normalized } },
-              ...(path ? [{ path: { equals: path } }] : []),
-            ],
-          },
-        ],
-      },
-    });
-    const doc = result.docs[0] as unknown as Record<string, unknown> | undefined;
-    return doc ? toPostSummary(doc) : null;
-  }, null);
+  return withCMS(() => cachedPublishedPostBySlug(normalized), null);
 }

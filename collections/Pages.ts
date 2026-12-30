@@ -2,7 +2,7 @@ import type { CollectionConfig } from "payload";
 import { emptyToNull } from "@/lib/cms/hooks";
 import { authenticatedOrPublished, payloadOwner } from "./access";
 import { assignPathFromSlug, uniqueNullableText } from "./fields";
-import { revalidatePost, revalidatePostDelete } from "./revalidate";
+import { BLOG_PATHS, cmsAfterChange, cmsAfterDelete, SITEMAP_PATHS } from "./revalidate";
 import { previewAdmin, publicDrafts } from "./versions";
 
 export const Pages: CollectionConfig = {
@@ -92,6 +92,8 @@ export const Pages: CollectionConfig = {
   ],
   hooks: {
     beforeValidate: [({ data }) => assignPathFromSlug(data)],
+    afterChange: [cmsAfterChange("cms-pages", SITEMAP_PATHS)],
+    afterDelete: [cmsAfterDelete("cms-pages", SITEMAP_PATHS)],
   },
   versions: publicDrafts,
 };
@@ -179,8 +181,8 @@ export const Posts: CollectionConfig = {
   ],
   hooks: {
     beforeValidate: [({ data }) => assignPathFromSlug(data)],
-    afterChange: [revalidatePost],
-    afterDelete: [revalidatePostDelete],
+    afterChange: [cmsAfterChange("cms-posts", BLOG_PATHS)],
+    afterDelete: [cmsAfterDelete("cms-posts", BLOG_PATHS)],
   },
   versions: publicDrafts,
 };

@@ -1,5 +1,6 @@
 import type { GlobalConfig } from "payload";
 import { payloadOwner } from "../collections/access";
+import { revalidateGlobal } from "../collections/revalidate";
 
 const draftGlobals = {
   drafts: {
@@ -28,6 +29,9 @@ export const Header: GlobalConfig = {
       ],
     },
   ],
+  hooks: {
+    afterChange: [revalidateGlobal],
+  },
   versions: draftGlobals,
 };
 
@@ -51,6 +55,9 @@ export const Footer: GlobalConfig = {
       ],
     },
   ],
+  hooks: {
+    afterChange: [revalidateGlobal],
+  },
   versions: draftGlobals,
 };
 
@@ -75,5 +82,8 @@ export const SiteSettings: GlobalConfig = {
       type: "textarea",
     },
   ],
+  hooks: {
+    afterChange: [revalidateGlobal],
+  },
   versions: draftGlobals,
 };

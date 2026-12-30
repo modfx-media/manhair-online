@@ -7,6 +7,8 @@ import { HOME_TRANSFORMATIONS } from "@/lib/before-after";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 const HAIR_PREVIEW_META: Metadata = {
   title: "Hair Preview Tool",
   robots: NOINDEX,

@@ -20,6 +20,8 @@ import { TIER1_CITIES } from "@/lib/seo/cities";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 // The pillar service ("Men's Hair Replacement Systems") lives at the
 // top-level route `/mens-hair-replacement-systems/`, not under
 // `/services/`. This dynamic route only covers the other 7.

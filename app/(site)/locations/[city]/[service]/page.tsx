@@ -13,6 +13,8 @@ import { TIER1_CITIES, getCity } from "@/lib/seo/cities";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 /**
  * Phase 2 — City x Service matrix (spec Section 5.4).
  * 35 Tier 1 cities x 8 services = 280 pages at /locations/[city]/[service]/.

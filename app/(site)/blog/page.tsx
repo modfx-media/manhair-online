@@ -10,7 +10,7 @@ import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { getBlogPostCards } from "@/lib/cms/blog-posts";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 const PAGE = getPageMeta("/blog/")!;
 export async function generateMetadata(): Promise<Metadata> {
   return cmsGenerateMetadata(PAGE.path, toMetadata(PAGE));

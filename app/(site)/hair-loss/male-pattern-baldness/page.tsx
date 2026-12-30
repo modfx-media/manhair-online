@@ -15,6 +15,8 @@ import { MEDICAL_NOTE, getCondition } from "@/lib/seo/conditions";
 import { getService } from "@/lib/seo/services";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 const PAGE = getPageMeta("/hair-loss/male-pattern-baldness/")!;
 export async function generateMetadata(): Promise<Metadata> {
   return cmsGenerateMetadata(PAGE.path, toMetadata(PAGE));

@@ -12,6 +12,8 @@ import { ALL_CITIES, getCity } from "@/lib/seo/cities";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 export const dynamicParams = false;
 
 export function generateStaticParams() {
