@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { connection } from "next/server";
 import {
   cleanReviewQuote,
   fiveStarReviews,
@@ -7,8 +8,10 @@ import {
   type GoogleReview,
   type GoogleReviewsMeta,
 } from "./reviews";
+import { isProductionBuild } from "./cms/safe";
 
 const REVIEWS_REVALIDATE_SECONDS = 60 * 60 * 24 * 3;
+const PLACES_TIMEOUT_MS = 5000;
 const PLACES_FIELD_MASK = "id,rating,userRatingCount,googleMapsUri,reviews";
 
 export type GoogleReviewsPayload = {
@@ -88,66 +91,93 @@ function placesApiKey(): string {
   );
 }
 
+function placesConfigured(): boolean {
+  const apiKey = placesApiKey();
+  const placeId =
+    process.env.GOOGLE_PLACE_ID?.trim() || googleReviewsMeta.placeId;
+  return Boolean(apiKey && placeId && !placeId.startsWith("REPLACE_"));
+}
+
+/**
+ * Live Places payload only. Throws on a failed or incomplete response so the
+ * static review count is never written into the fetch cache.
+ */
+export async function fetchLiveGoogleReviews(): Promise<GoogleReviewsPayload> {
+  const apiKey = placesApiKey();
+  const placeId =
+    process.env.GOOGLE_PLACE_ID?.trim() || googleReviewsMeta.placeId;
+
+  if (!apiKey || !placeId || placeId.startsWith("REPLACE_")) {
+    throw new Error("Google Places credentials are not configured");
+  }
+
+  const response = await fetch(
+    `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`,
+    {
+      headers: {
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": PLACES_FIELD_MASK,
+      },
+      signal: AbortSignal.timeout(PLACES_TIMEOUT_MS),
+      next: {
+        revalidate: REVIEWS_REVALIDATE_SECONDS,
+        tags: ["google-reviews"],
+      },
+    },
+  );
+
+  const data = (await response.json()) as PlacesDetailsResponse;
+
+  if (!response.ok || data.error) {
+    throw new Error(
+      data.error?.message ?? response.statusText ?? "Google Places request failed",
+    );
+  }
+
+  if (typeof data.rating !== "number" || typeof data.userRatingCount !== "number") {
+    throw new Error("Google Places response did not include a rating and review count");
+  }
+
+  const liveReviews = (data.reviews ?? [])
+    .map(mapPlaceReview)
+    .filter((review): review is GoogleReview => review !== null);
+
+  const reviews = uniqueFiveStarReviews(liveReviews, fiveStarReviews);
+  if (reviews.length === 0) {
+    throw new Error("Google Places response did not include a usable review");
+  }
+
+  return {
+    reviews,
+    meta: {
+      rating: data.rating,
+      reviewCount: data.userRatingCount,
+      fiveStarCount: reviews.length,
+      placeId,
+      reviewsUrl: data.googleMapsUri ?? googleReviewsMeta.reviewsUrl,
+    },
+  };
+}
+
 /**
  * Places API (New), then every 5-star review with text.
  * Google returns at most 5 most-relevant reviews. Those are merged
  * with verified on-file 5-star Google quotes so the site can show
  * more than Google's 5-review cap.
+ *
+ * Unconfigured Places keeps the designed static reviews and stays cacheable.
+ * A configured request that fails is not stored: the current request renders
+ * the static fallback after `connection()`, except during `next build`.
  */
 export const getDisplayedGoogleReviews = cache(
   async (): Promise<GoogleReviewsPayload> => {
-    const apiKey = placesApiKey();
-    const placeId =
-      process.env.GOOGLE_PLACE_ID?.trim() || googleReviewsMeta.placeId;
-
-    if (!apiKey || !placeId || placeId.startsWith("REPLACE_")) {
-      return fallbackPayload();
-    }
+    if (!placesConfigured()) return fallbackPayload();
 
     try {
-      const response = await fetch(
-        `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`,
-        {
-          headers: {
-            "X-Goog-Api-Key": apiKey,
-            "X-Goog-FieldMask": PLACES_FIELD_MASK,
-          },
-          next: {
-            revalidate: REVIEWS_REVALIDATE_SECONDS,
-            tags: ["google-reviews"],
-          },
-        },
-      );
-
-      const data = (await response.json()) as PlacesDetailsResponse;
-
-      if (!response.ok || data.error) {
-        console.error(
-          "Google Places reviews request failed:",
-          data.error?.message ?? response.statusText,
-        );
-        return fallbackPayload();
-      }
-
-      const liveReviews = (data.reviews ?? [])
-        .map(mapPlaceReview)
-        .filter((review): review is GoogleReview => review !== null);
-
-      const reviews = uniqueFiveStarReviews(liveReviews, fiveStarReviews);
-      if (reviews.length === 0) return fallbackPayload();
-
-      return {
-        reviews,
-        meta: {
-          rating: data.rating ?? googleReviewsMeta.rating,
-          reviewCount: data.userRatingCount ?? googleReviewsMeta.reviewCount,
-          fiveStarCount: reviews.length,
-          placeId,
-          reviewsUrl: data.googleMapsUri ?? googleReviewsMeta.reviewsUrl,
-        },
-      };
+      return await fetchLiveGoogleReviews();
     } catch (error) {
       console.error("Google Places reviews fetch error:", error);
+      if (!isProductionBuild()) await connection();
       return fallbackPayload();
     }
   },

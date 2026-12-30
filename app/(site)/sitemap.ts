@@ -32,6 +32,8 @@ function blockedFromSitemap(publicPath: string): boolean {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const items: MetadataRoute.Sitemap = [];
+  // A failed CMS read throws at request time so Next keeps the previous sitemap
+  // instead of caching one that dropped CMS URLs or exclusion rules.
   const cms = await queryCMSSitemapEntries();
   const cmsByPath = new Map(cms.map((entry) => [entry.path, entry]));
   const seenPaths = new Set<string>();

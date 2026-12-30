@@ -4,7 +4,7 @@ import { getPayload, type Where } from "payload";
 import config from "@payload-config";
 import { normalizeCmsPath, publicPathFromCms } from "./path";
 import { isPublishedAtPublic } from "./publish-date";
-import { withCMS } from "./safe";
+import { isProductionBuild, withCMS } from "./safe";
 
 export type RoutedDoc = {
   collection: "pages" | "posts";
@@ -34,8 +34,10 @@ export type CMSSitemapEntry = {
 /**
  * Public CMS reads are cached in the Next data cache. Hooks in `collections/`
  * purge the `cms` tag on every save, delete, and global change, so the hour is
- * only a backstop. Inner loaders throw on failure: an error is never cached,
- * and `withCMS` turns it into the designed fallback for that request.
+ * only a backstop. Inner loaders throw on failure, and a thrown error is never
+ * cached. At request time the error propagates so callers can refuse to store
+ * fallback HTML. During `next build` the public readers return an empty result
+ * so an unreachable database still produces the designed pages.
  */
 const CMS_REVALIDATE_SECONDS = 3600;
 const CMS_TAG = "cms";
@@ -44,6 +46,18 @@ const CMS_POST_TAGS = [CMS_TAG, "cms-posts"];
 
 function cmsConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL && process.env.PAYLOAD_SECRET);
+}
+
+async function readPublicCMS<T>(read: () => Promise<T>, buildFallback: T): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (isProductionBuild()) {
+      console.error("[cms]", error);
+      return buildFallback;
+    }
+    throw error;
+  }
 }
 
 async function findRoutedDoc(path: string, draft: boolean): Promise<RoutedDoc | null> {
@@ -101,7 +115,7 @@ export async function queryRoutedContentByPath(
   if (options.draft) {
     return withCMS(() => findRoutedDoc(path, true), null);
   }
-  return withCMS(() => cachedRoutedDoc(path), null);
+  return readPublicCMS(() => cachedRoutedDoc(path), null);
 }
 
 async function findCMSSitemapEntries(): Promise<CMSSitemapEntry[]> {
@@ -150,7 +164,7 @@ const cachedCMSSitemapEntries = unstable_cache(
 
 export async function queryCMSSitemapEntries(): Promise<CMSSitemapEntry[]> {
   if (!cmsConfigured()) return [];
-  return withCMS(() => cachedCMSSitemapEntries(), []);
+  return readPublicCMS(() => cachedCMSSitemapEntries(), []);
 }
 
 function toPostSummary(doc: Record<string, unknown>): CMSPostSummary | null {
@@ -206,7 +220,7 @@ export const queryPublishedPosts = cache(async (
   limit = 100,
 ): Promise<CMSPostSummary[]> => {
   if (!cmsConfigured()) return [];
-  return withCMS(() => cachedPublishedPosts(limit), []);
+  return readPublicCMS(() => cachedPublishedPosts(limit), []);
 });
 
 export async function queryPublishedPostSlugs(): Promise<string[]> {
@@ -253,5 +267,5 @@ export async function queryPublishedPostBySlug(
   if (!normalized) return null;
   if (!cmsConfigured()) return null;
 
-  return withCMS(() => cachedPublishedPostBySlug(normalized), null);
+  return readPublicCMS(() => cachedPublishedPostBySlug(normalized), null);
 }
