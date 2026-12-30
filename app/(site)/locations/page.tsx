@@ -11,6 +11,8 @@ import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { ALL_CITIES } from "@/lib/seo/cities";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 const PAGE = getPageMeta("/locations/")!;
 export async function generateMetadata(): Promise<Metadata> {
   return cmsGenerateMetadata(PAGE.path, toMetadata(PAGE));

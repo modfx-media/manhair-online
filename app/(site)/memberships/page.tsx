@@ -6,7 +6,7 @@ import { billingTimeline, formatStudio } from "@/lib/membership/dates";
 import { MERCHANT, REFUND_POLICY, SCHEDULING, formatUsd } from "@/lib/membership/offer";
 import { PACKAGE_PAGE, packageFacts, SHARED_PACKAGE, SYSTEM_VS_MAINTENANCE, VISIT_CADENCE } from "@/lib/membership/packages";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Memberships",

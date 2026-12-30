@@ -1,59 +1,83 @@
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
+  GlobalAfterChangeHook,
+  Payload,
 } from "payload";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { normalizeCmsPath, publicPathFromCms } from "@/lib/cms/path";
 
-function pathsForDoc(doc: { path?: unknown; slug?: unknown } | null | undefined): string[] {
-  const paths = new Set<string>(["/blog/", "/sitemap/", "/sitemap.xml"]);
+type CMSDocLike = { path?: unknown; slug?: unknown } | null | undefined;
+
+export const SITEMAP_PATHS = ["/sitemap/", "/sitemap.xml"] as const;
+export const BLOG_PATHS = ["/blog/", ...SITEMAP_PATHS] as const;
+
+function publicPathsForDoc(doc: CMSDocLike): string[] {
   const fromPath = normalizeCmsPath(doc?.path);
-  if (fromPath) paths.add(publicPathFromCms(fromPath));
-  else if (typeof doc?.slug === "string" && doc.slug.trim()) {
+  if (fromPath) return [publicPathFromCms(fromPath)];
+  if (typeof doc?.slug === "string" && doc.slug.trim()) {
     const slugPath = normalizeCmsPath(`/${doc.slug.trim()}`);
-    if (slugPath) paths.add(publicPathFromCms(slugPath));
+    if (slugPath) return [publicPathFromCms(slugPath)];
   }
-  return [...paths];
+  return [];
 }
 
-function revalidateDocPaths(
-  doc: { path?: unknown; slug?: unknown; _status?: unknown } | null | undefined,
-  previousDoc?: { path?: unknown; slug?: unknown; _status?: unknown } | null,
+function attempt(payload: Payload | undefined, label: string, run: () => void) {
+  try {
+    run();
+  } catch (error) {
+    payload?.logger.error(`[cms revalidate] ${label} failed: ${String(error)}`);
+  }
+}
+
+function purge(
+  payload: Payload | undefined,
+  collectionTag: string | null,
+  paths: string[],
 ) {
-  for (const path of pathsForDoc(doc)) {
-    revalidatePath(path);
+  attempt(payload, "tag cms", () => revalidateTag("cms", "max"));
+  if (collectionTag) {
+    attempt(payload, `tag ${collectionTag}`, () => revalidateTag(collectionTag, "max"));
   }
-  if (previousDoc) {
-    for (const path of pathsForDoc(previousDoc)) {
-      revalidatePath(path);
-    }
+  for (const path of new Set(paths)) {
+    attempt(payload, `path ${path}`, () => revalidatePath(path));
   }
 }
 
-/** On-demand ISR when posts are published, unpublished, or deleted. */
-export const revalidatePost: CollectionAfterChangeHook = ({
-  doc,
-  previousDoc,
-  req: { context, payload },
-}) => {
+/**
+ * Current and previous public paths are both purged, so a renamed or
+ * unpublished doc stops serving its old URL. Extra paths are listing pages
+ * that show the doc.
+ */
+export function cmsAfterChange(
+  collectionTag: string,
+  extraPaths: readonly string[] = [],
+): CollectionAfterChangeHook {
+  return ({ doc, previousDoc, req: { context, payload } }) => {
+    if (context?.disableRevalidate) return doc;
+    purge(payload, collectionTag, [
+      ...publicPathsForDoc(doc as CMSDocLike),
+      ...publicPathsForDoc(previousDoc as CMSDocLike),
+      ...extraPaths,
+    ]);
+    return doc;
+  };
+}
+
+export function cmsAfterDelete(
+  collectionTag: string,
+  extraPaths: readonly string[] = [],
+): CollectionAfterDeleteHook {
+  return ({ doc, req: { context, payload } }) => {
+    if (context?.disableRevalidate) return doc;
+    purge(payload, collectionTag, [...publicPathsForDoc(doc as CMSDocLike), ...extraPaths]);
+    return doc;
+  };
+}
+
+export const revalidateGlobal: GlobalAfterChangeHook = ({ doc, req: { context, payload } }) => {
   if (context?.disableRevalidate) return doc;
-
-  const becamePublic =
-    doc?._status === "published" || previousDoc?._status === "published";
-  if (!becamePublic) return doc;
-
-  payload.logger.info(
-    `Revalidating post paths for ${typeof doc?.slug === "string" ? doc.slug : doc?.id}`,
-  );
-  revalidateDocPaths(doc, previousDoc);
-  return doc;
-};
-
-export const revalidatePostDelete: CollectionAfterDeleteHook = ({
-  doc,
-  req: { context },
-}) => {
-  if (context?.disableRevalidate) return doc;
-  revalidateDocPaths(doc);
+  attempt(payload, "tag cms", () => revalidateTag("cms", "max"));
+  attempt(payload, "layout /", () => revalidatePath("/", "layout"));
   return doc;
 };

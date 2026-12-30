@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { draftMode } from "next/headers";
 import { notFound } from "next/navigation";
 import { Display, Italic } from "@/components/ui";
 import { BookingButton } from "@/components/BookingButton";
@@ -22,7 +21,6 @@ import {
 import { pageTitle, socialMetadata } from "@/lib/seo/meta";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
-import { LivePreviewListener } from "@/lib/cms/LivePreviewListener";
 import {
   hasRenderableCMSContent,
   RenderRoutedContent,
@@ -45,7 +43,7 @@ import { isPublishedAtPublic } from "@/lib/cms/publish-date";
  */
 
 export const dynamicParams = true;
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export async function generateStaticParams() {
   const cmsSlugs = await queryPublishedPostSlugs();
@@ -175,35 +173,24 @@ export default async function BlogPostPage({ params }: Props) {
   const post = getPostBySlug(slug);
 
   if (!post) {
-    const draft = await draftMode()
-      .then((d) => d.isEnabled)
-      .catch(() => false);
-    const cmsSummary = draft ? null : await queryPublishedPostBySlug(slug);
-    const routed = await queryRoutedContentByPath(
-      cmsSummary?.path ?? `/${slug}`,
-      { draft },
-    );
+    const cmsSummary = await queryPublishedPostBySlug(slug);
+    const routed = await queryRoutedContentByPath(cmsSummary?.path ?? `/${slug}`);
 
     const extra = getSupplementalPost(slug);
     if (!routed || routed.collection !== "posts") {
       if (extra) return <SupplementalArticle post={extra} />;
       notFound();
     }
-    if (!draft && !isPublishedAtPublic(routed.doc.publishedAt)) {
+    if (!isPublishedAtPublic(routed.doc.publishedAt)) {
       if (extra) return <SupplementalArticle post={extra} />;
       notFound();
     }
-    if (!draft && !hasRenderableCMSContent(routed.doc) && !cmsSummary) {
+    if (!hasRenderableCMSContent(routed.doc) && !cmsSummary) {
       if (extra) return <SupplementalArticle post={extra} />;
       notFound();
     }
 
-    return (
-      <>
-        {draft ? <LivePreviewListener /> : null}
-        <RenderRoutedContent doc={routed.doc} collection="posts" />
-      </>
-    );
+    return <RenderRoutedContent doc={routed.doc} collection="posts" />;
   }
 
   if (!isPublishedAtPublic(post.datePublished)) notFound();

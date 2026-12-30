@@ -13,7 +13,7 @@ import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
 
-export const revalidate = 300;
+export const revalidate = 3600;
 const PATH = "/sitemap/";
 const TITLE = "Sitemap | Every ManHair Page | Orange, CA";
 const DESCRIPTION =

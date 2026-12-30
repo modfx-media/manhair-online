@@ -9,11 +9,21 @@ import {
 import type { PostCard } from "@/components/PostGrid";
 import { isPublishedAtPublic } from "./publish-date";
 import { queryPublishedPosts, type CMSPostSummary } from "./queries";
+import { serveUncachedFallback } from "./safe";
 import {
   cmsDatabaseConfigured,
   SUPPLEMENTAL_POSTS,
   type SupplementalPost,
 } from "./supplemental-posts";
+
+async function publishedPostsOrFallback(): Promise<CMSPostSummary[] | null> {
+  try {
+    return await queryPublishedPosts(5000);
+  } catch (error) {
+    console.error("[cms]", error);
+    return null;
+  }
+}
 
 function formatCardDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -71,8 +81,8 @@ export const getCoverMap = cache(async (): Promise<Map<string, string>> => {
   const now = new Date();
   const inputs: CoverInput[] = [];
   const seen = new Set<string>();
-  const cmsPosts = await queryPublishedPosts(5000);
-  for (const post of cmsPosts) {
+  const cmsPosts = await publishedPostsOrFallback();
+  for (const post of cmsPosts ?? []) {
     seen.add(post.slug);
     inputs.push({ slug: post.slug, cmsCover: post.coverImage });
   }
@@ -90,7 +100,9 @@ export const getCoverMap = cache(async (): Promise<Map<string, string>> => {
       inputs.push({ slug: post.slug, cmsCover: post.coverImage ?? null });
     }
   }
-  return assignDistinctCovers(inputs);
+  const covers = assignDistinctCovers(inputs);
+  if (cmsPosts === null) return serveUncachedFallback(covers);
+  return covers;
 });
 
 /**
@@ -100,14 +112,12 @@ export const getCoverMap = cache(async (): Promise<Map<string, string>> => {
  */
 export async function getBlogPostCards(limit?: number): Promise<PostCard[]> {
   const now = new Date();
-  const [cmsPosts, covers] = await Promise.all([
-    queryPublishedPosts(5000),
-    getCoverMap(),
-  ]);
+  const cmsPosts = await publishedPostsOrFallback();
+  const covers = await getCoverMap();
   const rows: { slug: string; iso: string; card: PostCard; cmsCover: string | null }[] = [];
   const seen = new Set<string>();
 
-  for (const post of cmsPosts) {
+  for (const post of cmsPosts ?? []) {
     seen.add(post.slug);
     rows.push({
       slug: post.slug,
@@ -148,5 +158,7 @@ export async function getBlogPostCards(limit?: number): Promise<PostCard[]> {
   }
 
   const cards = rows.map((row) => row.card);
-  return typeof limit === "number" ? cards.slice(0, limit) : cards;
+  const limited = typeof limit === "number" ? cards.slice(0, limit) : cards;
+  if (cmsPosts === null) return serveUncachedFallback(limited);
+  return limited;
 }

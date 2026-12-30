@@ -19,6 +19,8 @@ import { TIER1_CITIES } from "@/lib/seo/cities";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 
+export const revalidate = 3600;
+
 const PATH = "/mens-hair-replacement-systems/";
 const PILLAR = getService("mens-hair-replacement-systems")!;
 const OTHER_SERVICES = SERVICES.filter((s) => s.slug !== PILLAR.slug);
