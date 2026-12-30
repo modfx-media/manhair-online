@@ -79,7 +79,7 @@ export const SERVICES: Service[] = [
     whatItIs:
       "A men's hair replacement system is a custom-made overlay of real human hair, built to match your natural color, density, and hairline, then bonded to your scalp so it moves and wears like your own hair.",
     metaDescription:
-      "The ManHair pillar service: a custom human-hair system built for your hairline and density, fitted at our Orange, CA studio.",
+      "The ManHair signature service: a custom human-hair system built for your hairline and density, fitted at our Orange, CA studio.",
     whoItsFor:
       "Men at any stage of hair loss, from early thinning to a full bald crown, who want a non-surgical, immediately-visible result.",
     materials: ["Lace base", "Skin (polyurethane) base", "Mono (monofilament) base", "100% real human hair"],

@@ -73,7 +73,7 @@ export default function Page() {
               <p className="mt-6 text-lg leading-relaxed text-[color:var(--mh-ink-800)]">
                 For advice on men&rsquo;s hair styles for your manhair hair
                 replacement system and toupee, check out these mens hair style
-                trend at ManHair Online. Coming Soon.
+                trend at ManHair Online.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <BookingButton size="lg">
