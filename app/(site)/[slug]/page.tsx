@@ -21,6 +21,7 @@ import {
 } from "@/lib/cms/supplemental-posts";
 import { pageTitle, socialMetadata } from "@/lib/seo/meta";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
+import { getOrangeCountyPost } from "@/lib/orange-county-posts";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
 import { LivePreviewListener } from "@/lib/cms/LivePreviewListener";
 import {
@@ -93,29 +94,32 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       imageWidth: dim?.width,
       imageHeight: dim?.height,
     });
-    return cmsGenerateMetadata(post.path, {
-      metadataBase: new URL(SITE.origin),
-      title: pageTitle(preferredTitle),
-      description,
-      alternates: { canonical: url },
-      robots: post.robots,
-      openGraph: {
-        ...social.openGraph,
-        type: "article",
-        publishedTime: post.datePublished ?? undefined,
-        modifiedTime: post.dateModified ?? undefined,
-      },
-      twitter: social.twitter,
-    });
+    return withOrangeCountyMetadata(
+      slug,
+      await cmsGenerateMetadata(post.path, {
+        metadataBase: new URL(SITE.origin),
+        title: pageTitle(preferredTitle),
+        description,
+        alternates: { canonical: url },
+        robots: post.robots,
+        openGraph: {
+          ...social.openGraph,
+          type: "article",
+          publishedTime: post.datePublished ?? undefined,
+          modifiedTime: post.dateModified ?? undefined,
+        },
+        twitter: social.twitter,
+      }),
+    );
   }
 
   const cmsPost = await queryPublishedPostBySlug(slug);
   if (!cmsPost) {
     const extra = getSupplementalPost(slug);
     if (!extra) return { title: "Not Found" };
-    const title = extra.title;
+    const title = extra.heading || extra.title;
     const url = `${SITE.origin}/${extra.slug}/`;
-    const description = extra.excerpt;
+    const description = extra.description || extra.excerpt;
     const covers = await getCoverMap();
     const image = covers.get(extra.slug) ?? postCoverSrc(extra.slug, extra.coverImage);
     const dim = imageDimensions(image);
@@ -141,9 +145,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       twitter: social.twitter,
     };
   }
-  const title = cmsPost.heading ?? cmsPost.title;
+  const rewrite = getOrangeCountyPost(slug);
+  const title = rewrite?.title ?? cmsPost.heading ?? cmsPost.title;
   const url = `${SITE.origin}${cmsPost.href}`;
-  const description = cmsPost.excerpt ?? SITE.brandStatement;
+  const description = rewrite?.description ?? cmsPost.excerpt ?? SITE.brandStatement;
   const covers = await getCoverMap();
   const image = covers.get(cmsPost.slug) ?? postCoverSrc(cmsPost.slug, cmsPost.coverImage);
   const dim = imageDimensions(image);
@@ -156,18 +161,41 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     imageWidth: dim?.width,
     imageHeight: dim?.height,
   });
-  return cmsGenerateMetadata(cmsPost.href, {
-    metadataBase: new URL(SITE.origin),
-    title: pageTitle(title),
-    description,
-    alternates: { canonical: url },
+  return withOrangeCountyMetadata(
+    slug,
+    await cmsGenerateMetadata(cmsPost.href, {
+      metadataBase: new URL(SITE.origin),
+      title: pageTitle(title),
+      description,
+      alternates: { canonical: url },
+      openGraph: {
+        ...social.openGraph,
+        type: "article",
+        publishedTime: cmsPost.publishedAt ?? undefined,
+      },
+      twitter: social.twitter,
+    }),
+  );
+}
+
+function withOrangeCountyMetadata(slug: string, metadata: Metadata): Metadata {
+  const rewrite = getOrangeCountyPost(slug);
+  if (!rewrite) return metadata;
+  return {
+    ...metadata,
+    title: pageTitle(rewrite.title),
+    description: rewrite.description,
     openGraph: {
-      ...social.openGraph,
-      type: "article",
-      publishedTime: cmsPost.publishedAt ?? undefined,
+      ...metadata.openGraph,
+      title: rewrite.title,
+      description: rewrite.description,
     },
-    twitter: social.twitter,
-  });
+    twitter: {
+      ...metadata.twitter,
+      title: rewrite.title,
+      description: rewrite.description,
+    },
+  };
 }
 
 export default async function BlogPostPage({ params }: Props) {
@@ -422,7 +450,7 @@ export default async function BlogPostPage({ params }: Props) {
 }
 
 async function SupplementalArticle({ post }: { post: SupplementalPost }) {
-  const title = post.title;
+  const title = post.heading || post.title;
   const covers = await getCoverMap();
   const cover = covers.get(post.slug) ?? postCoverSrc(post.slug, post.coverImage);
   return (
@@ -453,6 +481,14 @@ async function SupplementalArticle({ post }: { post: SupplementalPost }) {
               />
             </div>
           </figure>
+          {post.bodyHtml ? (
+            <div
+              className="mh-prose mt-12 max-w-3xl"
+              dangerouslySetInnerHTML={{
+                __html: repairLegacyInlineImages(post.bodyHtml),
+              }}
+            />
+          ) : null}
           <div className="mt-14 max-w-3xl rounded-[var(--mh-radius-md)] border border-[color:var(--mh-border)] bg-[color:var(--mh-surface)] px-6 py-8 text-center md:px-10">
             <Display as={2} size="sm">
               Ready for a result you can <Italic>see today?</Italic>

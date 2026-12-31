@@ -5,6 +5,7 @@ import { Display, Italic } from "@/components/ui";
 import { getCoverMap } from "@/lib/cms/blog-posts";
 import { repairLegacyInlineImages } from "@/lib/legacy-inline-images";
 import { postCoverAlt, postCoverSrc } from "@/lib/post-cover";
+import { getOrangeCountyPost } from "@/lib/orange-county-posts";
 
 function lexicalToHtml(content: unknown): string {
   if (!content || typeof content !== "object") return "";
@@ -28,18 +29,21 @@ export async function RenderRoutedContent({
   doc: Record<string, unknown>;
   collection: "pages" | "posts";
 }) {
-  const title =
-    (typeof doc.heading === "string" && doc.heading) ||
-    (typeof doc.title === "string" && doc.title) ||
-    "ManHair";
-  const excerpt = typeof doc.excerpt === "string" ? doc.excerpt : "";
-  const html = repairLegacyInlineImages(
-    (typeof doc.bodyHtml === "string" && doc.bodyHtml.trim()) ||
-      lexicalToHtml(doc.content),
-  );
   const slug =
     (typeof doc.slug === "string" && doc.slug.trim()) ||
     (typeof doc.path === "string" ? doc.path.replace(/^\/+|\/+$/g, "") : "");
+  const rewrite = collection === "posts" && slug ? getOrangeCountyPost(slug) : undefined;
+  const title =
+    rewrite?.heading ||
+    (typeof doc.heading === "string" && doc.heading) ||
+    (typeof doc.title === "string" && doc.title) ||
+    "ManHair";
+  const excerpt = rewrite?.excerpt || (typeof doc.excerpt === "string" ? doc.excerpt : "");
+  const html = repairLegacyInlineImages(
+    rewrite?.bodyHtml ||
+      (typeof doc.bodyHtml === "string" && doc.bodyHtml.trim()) ||
+      lexicalToHtml(doc.content),
+  );
   const cmsCover = typeof doc.coverImage === "string" ? doc.coverImage : null;
   const covers = collection === "posts" && slug ? await getCoverMap() : null;
   const coverSrc =

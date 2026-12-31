@@ -8,7 +8,9 @@ import {
 } from "@/lib/post-cover";
 import type { PostCard } from "@/components/PostGrid";
 import { isPublishedAtPublic } from "./publish-date";
+import { postDisplayTitle } from "./post-title";
 import { queryPublishedPosts, type CMSPostSummary } from "./queries";
+import { getOrangeCountyPost } from "@/lib/orange-county-posts";
 import {
   cmsDatabaseConfigured,
   SUPPLEMENTAL_POSTS,
@@ -24,9 +26,20 @@ function formatCardDate(iso: string) {
   });
 }
 
-function staticToCard(post: Post): PostCard {
-  const title = post.heading ?? post.title;
+function withOrangeCountyCard(slug: string, card: PostCard): PostCard {
+  const rewrite = getOrangeCountyPost(slug);
+  if (!rewrite) return card;
   return {
+    ...card,
+    title: rewrite.heading,
+    excerpt: rewrite.excerpt,
+    imageAlt: postCoverAlt(slug, rewrite.heading),
+  };
+}
+
+function staticToCard(post: Post): PostCard {
+  const title = postDisplayTitle(post.heading, post.title);
+  return withOrangeCountyCard(post.slug, {
     href: post.path,
     category: post.category ?? "Uncategorized",
     title,
@@ -34,12 +47,12 @@ function staticToCard(post: Post): PostCard {
     image: postCoverSrc(post.slug, post.coverImage),
     imageAlt: postCoverAlt(post.slug, title),
     date: post.datePublished ? formatCardDate(post.datePublished) : undefined,
-  };
+  });
 }
 
 function cmsToCard(post: CMSPostSummary): PostCard {
-  const title = post.heading ?? post.title;
-  return {
+  const title = postDisplayTitle(post.heading, post.title);
+  return withOrangeCountyCard(post.slug, {
     href: post.href,
     category: post.category ?? "Uncategorized",
     title,
@@ -47,11 +60,11 @@ function cmsToCard(post: CMSPostSummary): PostCard {
     image: postCoverSrc(post.slug, post.coverImage),
     imageAlt: postCoverAlt(post.slug, title),
     date: post.publishedAt ? formatCardDate(post.publishedAt) : undefined,
-  };
+  });
 }
 
 function supplementalToCard(post: SupplementalPost): PostCard {
-  return {
+  return withOrangeCountyCard(post.slug, {
     href: `/${post.slug}/`,
     category: post.category ?? "Uncategorized",
     title: post.title,
@@ -59,7 +72,7 @@ function supplementalToCard(post: SupplementalPost): PostCard {
     image: postCoverSrc(post.slug, post.coverImage),
     imageAlt: postCoverAlt(post.slug, post.title),
     date: formatCardDate(post.publishedAt),
-  };
+  });
 }
 
 /**

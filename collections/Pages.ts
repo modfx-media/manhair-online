@@ -118,6 +118,7 @@ export const Posts: CollectionConfig = {
     {
       name: "heading",
       type: "text",
+      hooks: { beforeValidate: [emptyToNull] },
     },
     uniqueNullableText("slug", "Slug"),
     uniqueNullableText("path", "Path"),

@@ -121,7 +121,10 @@ function toPostSummary(doc: Record<string, unknown>): CMSPostSummary | null {
     path,
     href: publicPathFromCms(path),
     title,
-    heading: typeof doc.heading === "string" ? doc.heading : null,
+    heading:
+      typeof doc.heading === "string" && doc.heading.trim()
+        ? doc.heading
+        : null,
     excerpt: typeof doc.excerpt === "string" ? doc.excerpt : null,
     category: typeof doc.category === "string" ? doc.category : null,
     coverImage: typeof doc.coverImage === "string" ? doc.coverImage : null,

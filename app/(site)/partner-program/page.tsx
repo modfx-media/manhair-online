@@ -33,7 +33,7 @@ const ADVANTAGES = [
   },
   {
     title: "Full support",
-    body: "Get all the support and structure you need to operate a clinic includeing IT, Sales, Medical protocols and customer care.",
+    body: "Get all the support and structure you need to operate a clinic including IT, Sales, Medical protocols and customer care.",
   },
   {
     title: "Legacy",
@@ -63,7 +63,7 @@ const WHY_PARTNER = [
   "Average partner has 5k to 20k per MONTH of additional income",
   "Huge pain point so leads show up to their appointments and almost always move forward",
   "Easy seamless sales process we provide everything you need to get started",
-  "Almost zero start-up costs are needed if you already cut hair thats all you need",
+  "Almost zero start-up costs are needed if you already cut hair that's all you need",
   "Full training program in place online and in-person events",
   "Recurring revenue model stream for peace of mind on income",
   "Financial stability with a recession-proof industry",
