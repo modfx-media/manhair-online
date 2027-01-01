@@ -5,6 +5,7 @@ import { SITE, SOCIAL } from "@/lib/site";
 import { getPageMeta, toMetadata } from "@/lib/pages";
 import { cmsGenerateMetadata } from "@/lib/cms/metadata";
 import { CMSRoute } from "@/lib/cms/CMSRoute";
+import { ClarityDisclosure } from "@/components/legal/ClarityDisclosure";
 
 const PAGE = getPageMeta("/privacy-policy/")!;
 export async function generateMetadata(): Promise<Metadata> {
@@ -93,6 +94,7 @@ export default function Page() {
   });
 
   return (
+    <>
     <CMSRoute path={"/privacy-policy/"}>
     <>
       <JsonLd data={graph} />
@@ -120,5 +122,7 @@ export default function Page() {
       </section>
     </>
   </CMSRoute>
+    <ClarityDisclosure />
+    </>
   );
 }
